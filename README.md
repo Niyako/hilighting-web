@@ -6,7 +6,8 @@ A browser-based controller for Bluetooth LED strips sold with the **HiLighting**
 
 - power on/off, colour, brightness (15 levels)
 - **colour correction**: gamma, white balance and channel order (RGB/GRB/…), so colours stop looking washed out and white stops looking blue
-- **smooth transitions** between your own colours, with presets (sunset, ocean, rainbow, fireplace, neon)
+- **black level**: lit channels never drop below a set minimum, so dark shades don't step or flicker off
+- **smooth transitions** between your own colours, with presets (sunset, ocean, rainbow, fireplace, neon), in two modes: *blend* (colour into colour) or *through dark* (fade out, fade in the next colour)
 - the controller's 10 built-in effects with speed control
 - settings are remembered in the browser
 

@@ -72,6 +72,9 @@
     <input type="range" id="wg" min="0" max="100" value="80">
     <label>Balans bieli: niebieski <span class="val" id="wbV"></span></label>
     <input type="range" id="wb" min="0" max="100" value="60">
+    <label>Poziom czerni <span class="val" id="blackV"></span></label>
+    <input type="range" id="black" min="0" max="40" value="0">
+    <p class="mut">Nie pozwala świecącym kanałom zejść poniżej tego poziomu, więc ciemne odcienie nie skaczą i nie gasną. Przy przejściach zacznij od 6–12.</p>
     <div class="row" style="margin-top:10px">
       <button data-need id="testWhite">Test bieli</button>
       <button id="reset">Ustawienia domyślne</button>
@@ -95,6 +98,11 @@
         <option value="#ff0066,#a000ff">Neon</option>
       </select>
     </div>
+    <label>Tryb</label>
+    <select id="fadeMode">
+      <option value="mix">Mieszanie (kolor płynnie w kolor)</option>
+      <option value="dark">Przez ciemność (przygaśnij → rozjaśnij)</option>
+    </select>
     <label>Czas jednego przejścia <span class="val" id="fadeDurV"></span></label>
     <input type="range" id="fadeDur" min="1" max="60" value="6">
     <div class="row" style="margin-top:10px">
@@ -184,13 +192,14 @@ function throttle(fn, ms=60) {
 }
 
 // --- Ustawienia korekcji ---
-const DEF = { order:'RGB', gamma:2.2, wr:100, wg:80, wb:60 };
+const DEF = { order:'RGB', gamma:2.2, wr:100, wg:80, wb:60, black:0 };
 let S = { ...DEF };
 try { Object.assign(S, JSON.parse(localStorage.getItem('hilight') || '{}')); } catch {}
 function save() { try { localStorage.setItem('hilight', JSON.stringify(S)); } catch {} }
 function syncUI() {
   $('order').value = S.order; $('gamma').value = S.gamma;
-  $('wr').value = S.wr; $('wg').value = S.wg; $('wb').value = S.wb;
+  $('wr').value = S.wr; $('wg').value = S.wg; $('wb').value = S.wb; $('black').value = S.black;
+  $('blackV').textContent = S.black;
   $('gammaV').textContent = (+S.gamma).toFixed(1);
   $('wrV').textContent = S.wr + '%'; $('wgV').textContent = S.wg + '%'; $('wbV').textContent = S.wb + '%';
   $('briV').textContent = $('bri').value + '/15'; $('spdV').textContent = $('spd').value;
@@ -199,7 +208,13 @@ syncUI();
 
 function correct(r, g, b) {
   const gm = +S.gamma;
-  const f = (v, w) => Math.round(255 * Math.pow(v/255, gm) * (w/100));
+  const fl = +S.black;
+  // Kanał, który ma świecić (v > 0), dostaje wartość z zakresu [poziom czerni, 255]
+  const f = (v, w) => {
+    if (v <= 0 || w <= 0) return 0;
+    const x = 255 * Math.pow(v/255, gm) * (w/100);
+    return Math.round(fl + x * (255 - fl) / 255);
+  };
   const c = { R: f(r, S.wr), G: f(g, S.wg), B: f(b, S.wb) };
   return [...S.order].map(k => c[k]);
 }
@@ -219,7 +234,7 @@ $('spd').oninput = throttle(e => { syncUI(); send([0x55, 0x04, 0x04, +e.target.v
 $('fxGo').onclick = () => send([0x55, 0x04, 0x01, +$('effect').value]);
 $('testWhite').onclick = () => { $('color').value = '#ffffff'; sendColor('#ffffff'); };
 
-['order','gamma','wr','wg','wb'].forEach(id => $(id).addEventListener('input', () => {
+['order','gamma','wr','wg','wb','black'].forEach(id => $(id).addEventListener('input', () => {
   S[id] = id === 'order' ? $(id).value : +$(id).value;
   save(); syncUI(); if (ch) sendColorT($('color').value);
 }));
@@ -229,6 +244,8 @@ $('reset').onclick = () => { S = { ...DEF }; save(); syncUI(); if (ch) sendColor
 let fadeList = ['#ff3c00', '#ff0066', '#8a00ff'];
 try { const f = JSON.parse(localStorage.getItem('hilight-fade') || 'null'); if (Array.isArray(f) && f.length) fadeList = f; } catch {}
 try { const d = localStorage.getItem('hilight-fadeDur'); if (d) $('fadeDur').value = d; } catch {}
+try { const m = localStorage.getItem('hilight-fadeMode'); if (m) $('fadeMode').value = m; } catch {}
+$('fadeMode').onchange = () => { try { localStorage.setItem('hilight-fadeMode', $('fadeMode').value); } catch {} };
 let fadeTimer = null;
 function saveFade() { try { localStorage.setItem('hilight-fade', JSON.stringify(fadeList)); localStorage.setItem('hilight-fadeDur', $('fadeDur').value); } catch {} }
 function renderFade() {
@@ -262,8 +279,19 @@ $('fadeStart').onclick = () => {
     const dur = +$('fadeDur').value * 1000, n = fadeList.length;
     const pos = ((performance.now() - t0) / dur) % n;
     const i = Math.floor(pos), t = ease(pos - i);
+    const raw = pos - i;
     const a = toRgb(fadeList[i]), b = toRgb(fadeList[(i + 1) % n]);
-    const mix = a.map((v, k) => unlin(lin(v) + (lin(b[k]) - lin(v)) * t));
+    let mix;
+    if ($('fadeMode').value === 'dark') {
+      // Pierwsza połowa: kolor A przygasa, druga: kolor B się rozjaśnia
+      const DIP = 0.02;
+      const first = raw < 0.5;
+      const k = first ? 1 - ease(raw * 2) : ease((raw - 0.5) * 2);
+      const src = first ? a : b, kk = DIP + (1 - DIP) * k;
+      mix = src.map(v => unlin(lin(v) * kk));
+    } else {
+      mix = a.map((v, k) => unlin(lin(v) + (lin(b[k]) - lin(v)) * t));
+    }
     const hx = '#' + mix.map(v => v.toString(16).padStart(2, '0')).join('');
     if (hx !== lastSent) { lastSent = hx; sendColor(hx); }
   }, 60);
