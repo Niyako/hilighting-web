@@ -1,5 +1,7 @@
 # HiLighting Web
 
+**▶ Live: https://niyako.github.io/hilighting-web/**
+
 A browser-based controller for Bluetooth LED strips sold with the **HiLighting** app, using Web Bluetooth. No install, no account, and no app demanding your location.
 
 ## Features
@@ -14,7 +16,7 @@ A browser-based controller for Bluetooth LED strips sold with the **HiLighting**
 ## Usage
 
 1. Close the HiLighting app on your phone. The strip accepts only one connection at a time.
-2. Open `index.html` in **Chrome** or **Edge** (Windows, macOS, Android).
+2. Open the [live page](https://niyako.github.io/hilighting-web/) (or `index.html`) in **Chrome** or **Edge** (Windows, macOS, Android).
 3. Click **Połącz z taśmą** (Connect) and pick the device from the list. It usually has a cryptic name such as `L7161`.
 
 Firefox and Safari are not supported, and no browser on iPhone supports Web Bluetooth.
