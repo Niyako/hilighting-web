@@ -84,7 +84,7 @@
 
   <div class="card">
     <h2>Płynne przejścia</h2>
-    <p class="mut">Taśma przechodzi miękko przez Twoje kolory, z korekcją z sekcji wyżej. Działa, dopóki ta strona jest otwarta i widoczna.</p>
+    <p class="mut">Taśma przechodzi miękko przez Twoje kolory, z korekcją z sekcji wyżej. Działa, dopóki ta strona jest otwarta. Kartę możesz schować w tle albo zminimalizować okno.</p>
     <div class="row" id="fadeColors"></div>
     <div class="row" style="margin-top:8px">
       <button id="fadeAdd">+ kolor</button>
@@ -269,12 +269,28 @@ const toRgb = h => { const n = parseInt(h.slice(1), 16); return [(n>>16)&255, (n
 const lin = v => Math.pow(v/255, 2.2), unlin = v => Math.round(255 * Math.pow(v, 1/2.2));
 const ease = t => t < .5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2) / 2;
 
-function stopFade() { if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; log('Przejścia: stop'); } }
+// Zegar w Web Workerze: Chrome mocno zwalnia setInterval w kartach w tle,
+// ale wiadomości z workera dalej przychodzą co ~60 ms, więc przejścia działają przy schowanej karcie.
+function startTicker(fn, ms) {
+  try {
+    const src = 'let t=null;onmessage=e=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data)}';
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    const w = new Worker(url);
+    URL.revokeObjectURL(url);
+    w.onmessage = fn; w.postMessage(ms);
+    return { stop: () => { w.postMessage(0); w.terminate(); } };
+  } catch (e) {
+    log('Worker niedostępny, przejścia mogą zwalniać w tle');
+    const id = setInterval(fn, ms);
+    return { stop: () => clearInterval(id) };
+  }
+}
+function stopFade() { if (fadeTimer) { fadeTimer.stop(); fadeTimer = null; log('Przejścia: stop'); } }
 $('fadeStart').onclick = () => {
   stopFade();
   const t0 = performance.now();
   let lastSent = '';
-  fadeTimer = setInterval(() => {
+  fadeTimer = startTicker(() => {
     if (!ch) return stopFade();
     const dur = +$('fadeDur').value * 1000, n = fadeList.length;
     const pos = ((performance.now() - t0) / dur) % n;

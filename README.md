@@ -28,7 +28,7 @@ Firefox and Safari are not supported, and no browser on iPhone supports Web Blue
 ## Limitations
 
 - A plain (non-addressable) RGB strip shows one colour along its whole length, so per-LED gradients aren't possible.
-- Smooth transitions are computed in the browser, so they run only while the tab is open and visible.
+- Smooth transitions are computed in the browser, so the page has to stay open. It can sit in a background tab or a minimised window (timing runs in a Web Worker to avoid background-tab throttling).
 - The interface is currently in Polish.
 
 ## Protocol
