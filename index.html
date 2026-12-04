@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HiLighting – własny sterownik</title>
+<style>
+  :root { --bg:#111418; --card:#1b2027; --fg:#e8ecf1; --mut:#8b95a3; --acc:#4fa3ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:520px; margin:0 auto; padding:16px; }
+  h1 { font-size:20px; margin:8px 0 4px; }
+  p.mut, .mut { color:var(--mut); font-size:13px; }
+  .card { background:var(--card); border-radius:12px; padding:14px; margin:12px 0; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  button { background:#2a313b; color:var(--fg); border:0; border-radius:8px; padding:10px 14px; font-size:14px; cursor:pointer; }
+  button.acc { background:var(--acc); color:#06121f; font-weight:600; }
+  button:disabled { opacity:.4; cursor:default; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  label { display:block; font-size:13px; margin:10px 0 4px; color:var(--mut); }
+  input[type=range] { width:100%; }
+  input[type=color] { width:100%; height:56px; border:0; background:none; padding:0; }
+  select { background:#2a313b; color:var(--fg); border:0; border-radius:8px; padding:8px; }
+  .sw { width:34px; height:34px; border-radius:8px; border:2px solid #0003; cursor:pointer; padding:0; }
+  #status { font-size:13px; }
+  #log { font-family:ui-monospace,monospace; font-size:11px; color:var(--mut); max-height:120px; overflow:auto; white-space:pre-wrap; }
+  .val { float:right; color:var(--fg); }
+</style>
+</head>
+<body>
+<main>
+  <h1>HiLighting – własny sterownik</h1>
+  <p class="mut">Działa w Chrome lub Edge (komputer i Android). Najpierw zamknij apkę HiLighting w telefonie: taśma łączy się tylko z jednym urządzeniem naraz.</p>
+
+  <div class="card">
+    <div class="row">
+      <button class="acc" id="connect">Połącz z taśmą</button>
+      <button id="disconnect" disabled>Rozłącz</button>
+    </div>
+    <p id="status" class="mut">Niepołączono</p>
+  </div>
+
+  <div class="card">
+    <h2>Zasilanie</h2>
+    <div class="row">
+      <button data-need id="on">Włącz</button>
+      <button data-need id="off">Wyłącz</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Kolor</h2>
+    <input type="color" id="color" value="#ff8a3d" data-need>
+    <div class="row" id="swatches" style="margin-top:8px"></div>
+    <label>Jasność <span class="val" id="briV"></span></label>
+    <input type="range" id="bri" min="1" max="15" value="15" data-need>
+  </div>
+
+  <div class="card">
+    <h2>Poprawa wyglądu (to, co psuje apka)</h2>
+    <p class="mut">Tanie sterowniki dają kolory „liniowo”, więc wszystko wygląda blado i jaskrawo zarazem. Korekcja gamma i balans bieli zwykle robią dużą różnicę.</p>
+    <label>Kolejność kanałów (jeśli czerwony świeci jako zielony itp.)</label>
+    <select id="order">
+      <option>RGB</option><option>GRB</option><option>BRG</option>
+      <option>RBG</option><option>GBR</option><option>BGR</option>
+    </select>
+    <label>Gamma <span class="val" id="gammaV"></span></label>
+    <input type="range" id="gamma" min="1" max="3" step="0.1" value="2.2">
+    <label>Balans bieli: czerwony <span class="val" id="wrV"></span></label>
+    <input type="range" id="wr" min="0" max="100" value="100">
+    <label>Balans bieli: zielony <span class="val" id="wgV"></span></label>
+    <input type="range" id="wg" min="0" max="100" value="80">
+    <label>Balans bieli: niebieski <span class="val" id="wbV"></span></label>
+    <input type="range" id="wb" min="0" max="100" value="60">
+    <div class="row" style="margin-top:10px">
+      <button data-need id="testWhite">Test bieli</button>
+      <button id="reset">Ustawienia domyślne</button>
+    </div>
+    <p class="mut">Wskazówka: kliknij „Test bieli” i przesuwaj suwaki, aż biały przestanie być niebieskawy/różowy.</p>
+  </div>
+
+  <div class="card">
+    <h2>Płynne przejścia</h2>
+    <p class="mut">Taśma przechodzi miękko przez Twoje kolory, z korekcją z sekcji wyżej. Działa, dopóki ta strona jest otwarta i widoczna.</p>
+    <div class="row" id="fadeColors"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="fadeAdd">+ kolor</button>
+      <button id="fadeDel">− kolor</button>
+      <select id="fadePreset">
+        <option value="">Gotowe zestawy…</option>
+        <option value="#ff3c00,#ff0066,#8a00ff">Zachód słońca</option>
+        <option value="#0040ff,#00c8ff,#00ffa0">Ocean</option>
+        <option value="#ff0000,#ffe600,#00ff6a,#00c8ff,#0040ff,#a000ff">Tęcza</option>
+        <option value="#ff8a3d,#ff4a00,#ffb070">Kominek</option>
+        <option value="#ff0066,#a000ff">Neon</option>
+      </select>
+    </div>
+    <label>Czas jednego przejścia <span class="val" id="fadeDurV"></span></label>
+    <input type="range" id="fadeDur" min="1" max="60" value="6">
+    <div class="row" style="margin-top:10px">
+      <button class="acc" data-need id="fadeStart">Start</button>
+      <button data-need id="fadeStop">Stop</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Efekty</h2>
+    <div class="row">
+      <select id="effect" data-need>
+        <option value="0">Efekt 0</option><option value="1">Efekt 1</option><option value="2">Efekt 2</option>
+        <option value="3">Efekt 3</option><option value="4">Efekt 4</option><option value="5">Efekt 5</option>
+        <option value="6">Efekt 6</option><option value="7">Efekt 7</option><option value="8">Efekt 8</option>
+        <option value="9">Efekt 9</option>
+      </select>
+      <button data-need id="fxGo">Uruchom</button>
+    </div>
+    <label>Prędkość <span class="val" id="spdV"></span></label>
+    <input type="range" id="spd" min="0" max="255" value="128" data-need>
+  </div>
+
+  <div class="card">
+    <h2>Log</h2>
+    <div id="log"></div>
+  </div>
+</main>
+
+<script>
+// Protokół HiLighting (wg github.com/8none1/hilighting_homeassistant):
+// Nordic UART: serwis 6e400001-..., zapis do charakterystyki 6e400002-...
+const SVC = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const RX  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+let dev = null, ch = null, busy = Promise.resolve();
+const $ = id => document.getElementById(id);
+const log = m => { const l=$('log'); l.textContent = m + '\n' + l.textContent; };
+const hex = a => [...a].map(b=>b.toString(16).padStart(2,'0')).join(' ');
+
+function setConnected(c, name) {
+  document.querySelectorAll('[data-need]').forEach(e => e.disabled = !c);
+  $('connect').disabled = c; $('disconnect').disabled = !c;
+  $('status').textContent = c ? 'Połączono: ' + (name || 'taśma') : 'Niepołączono';
+}
+setConnected(false);
+
+if (!navigator.bluetooth) {
+  $('status').textContent = 'Ta przeglądarka nie obsługuje Web Bluetooth. Otwórz stronę w Chrome lub Edge.';
+  $('connect').disabled = true;
+}
+
+$('connect').onclick = async () => {
+  try {
+    dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [SVC] });
+    dev.addEventListener('gattserverdisconnected', () => { ch = null; setConnected(false); log('Rozłączono'); });
+    $('status').textContent = 'Łączenie…';
+    const srv = await dev.gatt.connect();
+    const s = await srv.getPrimaryService(SVC);
+    ch = await s.getCharacteristic(RX);
+    setConnected(true, dev.name);
+    log('Połączono z ' + (dev.name || dev.id));
+  } catch (e) {
+    log('Błąd: ' + e.message);
+    $('status').textContent = 'Nie udało się. Czy to na pewno ta taśma i czy apka w telefonie jest zamknięta?';
+  }
+};
+$('disconnect').onclick = () => dev && dev.gatt.connected && dev.gatt.disconnect();
+
+function send(bytes) {
+  if (!ch) return;
+  const data = new Uint8Array(bytes);
+  busy = busy.then(async () => {
+    try {
+      if (ch.writeValueWithoutResponse) await ch.writeValueWithoutResponse(data);
+      else await ch.writeValue(data);
+      log('→ ' + hex(data));
+    } catch (e) { log('Błąd zapisu: ' + e.message); }
+  });
+}
+
+// Ograniczenie częstotliwości wysyłania przy przeciąganiu suwaków
+function throttle(fn, ms=60) {
+  let t=0, timer=null, last;
+  return (...a) => { last=a; const now=Date.now();
+    if (now-t >= ms) { t=now; fn(...a); }
+    else { clearTimeout(timer); timer=setTimeout(()=>{ t=Date.now(); fn(...last); }, ms-(now-t)); } };
+}
+
+// --- Ustawienia korekcji ---
+const DEF = { order:'RGB', gamma:2.2, wr:100, wg:80, wb:60 };
+let S = { ...DEF };
+try { Object.assign(S, JSON.parse(localStorage.getItem('hilight') || '{}')); } catch {}
+function save() { try { localStorage.setItem('hilight', JSON.stringify(S)); } catch {} }
+function syncUI() {
+  $('order').value = S.order; $('gamma').value = S.gamma;
+  $('wr').value = S.wr; $('wg').value = S.wg; $('wb').value = S.wb;
+  $('gammaV').textContent = (+S.gamma).toFixed(1);
+  $('wrV').textContent = S.wr + '%'; $('wgV').textContent = S.wg + '%'; $('wbV').textContent = S.wb + '%';
+  $('briV').textContent = $('bri').value + '/15'; $('spdV').textContent = $('spd').value;
+}
+syncUI();
+
+function correct(r, g, b) {
+  const gm = +S.gamma;
+  const f = (v, w) => Math.round(255 * Math.pow(v/255, gm) * (w/100));
+  const c = { R: f(r, S.wr), G: f(g, S.wg), B: f(b, S.wb) };
+  return [...S.order].map(k => c[k]);
+}
+function sendColor(hexStr) {
+  const n = parseInt(hexStr.slice(1), 16);
+  const [a, b, c] = correct((n>>16)&255, (n>>8)&255, n&255);
+  send([0x55, 0x07, 0x01, a, b, c]);
+}
+const sendColorT = throttle(sendColor);
+
+// --- Akcje ---
+$('on').onclick  = () => send([0x55, 0x01, 0x02, 0x01]);
+$('off').onclick = () => send([0x55, 0x01, 0x02, 0x00]);
+$('color').oninput = e => sendColorT(e.target.value);
+$('bri').oninput = throttle(e => { syncUI(); send([0x55, 0x03, 0x01, 0xff, +e.target.value]); });
+$('spd').oninput = throttle(e => { syncUI(); send([0x55, 0x04, 0x04, +e.target.value]); });
+$('fxGo').onclick = () => send([0x55, 0x04, 0x01, +$('effect').value]);
+$('testWhite').onclick = () => { $('color').value = '#ffffff'; sendColor('#ffffff'); };
+
+['order','gamma','wr','wg','wb'].forEach(id => $(id).addEventListener('input', () => {
+  S[id] = id === 'order' ? $(id).value : +$(id).value;
+  save(); syncUI(); if (ch) sendColorT($('color').value);
+}));
+$('reset').onclick = () => { S = { ...DEF }; save(); syncUI(); if (ch) sendColor($('color').value); };
+
+// --- Płynne przejścia ---
+let fadeList = ['#ff3c00', '#ff0066', '#8a00ff'];
+try { const f = JSON.parse(localStorage.getItem('hilight-fade') || 'null'); if (Array.isArray(f) && f.length) fadeList = f; } catch {}
+try { const d = localStorage.getItem('hilight-fadeDur'); if (d) $('fadeDur').value = d; } catch {}
+let fadeTimer = null;
+function saveFade() { try { localStorage.setItem('hilight-fade', JSON.stringify(fadeList)); localStorage.setItem('hilight-fadeDur', $('fadeDur').value); } catch {} }
+function renderFade() {
+  const box = $('fadeColors'); box.innerHTML = '';
+  fadeList.forEach((c, i) => {
+    const inp = document.createElement('input');
+    inp.type = 'color'; inp.value = c; inp.style.cssText = 'width:44px;height:44px';
+    inp.oninput = e => { fadeList[i] = e.target.value; saveFade(); };
+    box.appendChild(inp);
+  });
+  $('fadeDurV').textContent = $('fadeDur').value + ' s';
+}
+renderFade();
+$('fadeAdd').onclick = () => { if (fadeList.length < 8) { fadeList.push('#ffffff'); saveFade(); renderFade(); } };
+$('fadeDel').onclick = () => { if (fadeList.length > 2) { fadeList.pop(); saveFade(); renderFade(); } };
+$('fadePreset').onchange = e => { if (e.target.value) { fadeList = e.target.value.split(','); saveFade(); renderFade(); e.target.value = ''; } };
+$('fadeDur').oninput = () => { saveFade(); renderFade(); };
+
+const toRgb = h => { const n = parseInt(h.slice(1), 16); return [(n>>16)&255, (n>>8)&255, n&255]; };
+// Mieszanie w przestrzeni liniowej daje równiejsze przejścia niż proste mieszanie hexów
+const lin = v => Math.pow(v/255, 2.2), unlin = v => Math.round(255 * Math.pow(v, 1/2.2));
+const ease = t => t < .5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2) / 2;
+
+function stopFade() { if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; log('Przejścia: stop'); } }
+$('fadeStart').onclick = () => {
+  stopFade();
+  const t0 = performance.now();
+  let lastSent = '';
+  fadeTimer = setInterval(() => {
+    if (!ch) return stopFade();
+    const dur = +$('fadeDur').value * 1000, n = fadeList.length;
+    const pos = ((performance.now() - t0) / dur) % n;
+    const i = Math.floor(pos), t = ease(pos - i);
+    const a = toRgb(fadeList[i]), b = toRgb(fadeList[(i + 1) % n]);
+    const mix = a.map((v, k) => unlin(lin(v) + (lin(b[k]) - lin(v)) * t));
+    const hx = '#' + mix.map(v => v.toString(16).padStart(2, '0')).join('');
+    if (hx !== lastSent) { lastSent = hx; sendColor(hx); }
+  }, 60);
+  log('Przejścia: start');
+};
+$('fadeStop').onclick = stopFade;
+// Ręczny wybór koloru albo efektu zatrzymuje przejścia
+['color', 'fxGo', 'testWhite', 'off'].forEach(id => $(id).addEventListener(id === 'color' ? 'input' : 'click', stopFade, true));
+
+// Szybkie kolory
+['#ffffff','#ffd9a8','#ff8a3d','#ff2a00','#ff0066','#a000ff','#0040ff','#00c8ff','#00ff6a','#ffe600'].forEach(c => {
+  const b = document.createElement('button');
+  b.className = 'sw'; b.style.background = c; b.title = c; b.setAttribute('data-need','');
+  b.onclick = () => { stopFade(); $('color').value = c; sendColor(c); };
+  $('swatches').appendChild(b);
+});
+setConnected(false);
+</script>
+</body>
+</html>
