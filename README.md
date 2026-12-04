@@ -1,48 +1,47 @@
 # HiLighting Web
 
-Sterownik taśm LED działających z aplikacją **HiLighting**, uruchamiany w przeglądarce przez Web Bluetooth. Bez instalowania, bez konta i bez aplikacji z wymaganiem lokalizacji.
+A browser-based controller for Bluetooth LED strips sold with the **HiLighting** app, using Web Bluetooth. No install, no account, and no app demanding your location.
 
-A browser-based controller for Bluetooth LED strips sold with the **HiLighting** app (Web Bluetooth, no install).
+## Features
 
-## Co potrafi
+- power on/off, colour, brightness (15 levels)
+- **colour correction**: gamma, white balance and channel order (RGB/GRB/…), so colours stop looking washed out and white stops looking blue
+- **smooth transitions** between your own colours, with presets (sunset, ocean, rainbow, fireplace, neon)
+- the controller's 10 built-in effects with speed control
+- settings are remembered in the browser
 
-- włączanie i wyłączanie, kolor, jasność (15 poziomów)
-- **korekcja kolorów**: gamma, balans bieli, kolejność kanałów (RGB/GRB/…), dzięki czemu kolory nie są wyprane, a biały nie jest niebieski
-- **płynne przejścia** między własnymi kolorami, z gotowymi zestawami (zachód słońca, ocean, tęcza, kominek, neon)
-- 10 wbudowanych efektów sterownika z regulacją prędkości
-- ustawienia zapamiętywane w przeglądarce
+## Usage
 
-## Jak używać
+1. Close the HiLighting app on your phone. The strip accepts only one connection at a time.
+2. Open `index.html` in **Chrome** or **Edge** (Windows, macOS, Android).
+3. Click **Połącz z taśmą** (Connect) and pick the device from the list. It usually has a cryptic name such as `L7161`.
 
-1. Zamknij aplikację HiLighting w telefonie, bo taśma łączy się tylko z jednym urządzeniem naraz.
-2. Otwórz stronę w **Chrome** lub **Edge** (Windows, macOS, Android).
-3. Kliknij **Połącz z taśmą** i wybierz urządzenie z listy, np. o nazwie `L7161`.
+Firefox and Safari are not supported, and no browser on iPhone supports Web Bluetooth.
 
-Nie działa w Firefoksie ani Safari, a na iPhonie żadna przeglądarka nie obsługuje Web Bluetooth.
-
-**Błąd „Web Bluetooth API globally disabled”:** włącz flagę w przeglądarce i uruchom ją ponownie.
+**"Web Bluetooth API globally disabled" error:** enable the flag in your browser and restart it.
 - Brave: `brave://flags/#brave-web-bluetooth-api`
-- Chrome/Edge na Linuksie: `chrome://flags/#enable-experimental-web-platform-features`
+- Chrome/Edge on Linux: `chrome://flags/#enable-experimental-web-platform-features`
 
-## Ograniczenia
+## Limitations
 
-- Zwykła taśma RGB świeci całą długością jednym kolorem, więc gradientu wzdłuż diod nie da się na niej zrobić.
-- Płynne przejścia są liczone w przeglądarce, więc działają tylko przy otwartej i widocznej karcie.
+- A plain (non-addressable) RGB strip shows one colour along its whole length, so per-LED gradients aren't possible.
+- Smooth transitions are computed in the browser, so they run only while the tab is open and visible.
+- The interface is currently in Polish.
 
-## Protokół
+## Protocol
 
-Sterownik udostępnia serwis Nordic UART (`6e400001-b5a3-f393-e0a9-e50e24dcca9e`); komendy są zapisywane do charakterystyki `6e400002-…`.
+The controller exposes a Nordic UART service (`6e400001-b5a3-f393-e0a9-e50e24dcca9e`). Commands are written to the `6e400002-…` characteristic.
 
-| Funkcja | Bajty (hex) |
+| Function | Bytes (hex) |
 |---|---|
-| Włącz / wyłącz | `55 01 02 01` / `55 01 02 00` |
-| Kolor RGB | `55 07 01 RR GG BB` |
-| Jasność (1–15) | `55 03 01 FF NN` |
-| Efekt (0–9) | `55 04 01 NN` |
-| Prędkość efektu (0–255) | `55 04 04 SS` |
+| Power on / off | `55 01 02 01` / `55 01 02 00` |
+| RGB colour | `55 07 01 RR GG BB` |
+| Brightness (1–15) | `55 03 01 FF NN` |
+| Effect (0–9) | `55 04 01 NN` |
+| Effect speed (0–255) | `55 04 04 SS` |
 
-Protokół rozpracował [8none1/hilighting_homeassistant](https://github.com/8none1/hilighting_homeassistant). Dziękujemy!
+The protocol was reverse-engineered by [8none1/hilighting_homeassistant](https://github.com/8none1/hilighting_homeassistant). Thanks!
 
-## Licencja
+## License
 
 MIT
