@@ -112,31 +112,6 @@
   </div>
 
   <div class="card">
-    <h2>Muzyka 🎵</h2>
-    <p class="mut">Taśma reaguje na dźwięk. „Dźwięk z komputera”: w okienku udostępniania wybierz cały ekran albo kartę z muzyką i zaznacz <b>Udostępnij dźwięk</b>. Na Windowsie działa dźwięk z całego systemu, na Macu i Linuksie tylko z karty przeglądarki (np. YouTube, Spotify w przeglądarce). „Mikrofon” łapie muzykę grającą w pokoju.</p>
-    <div class="row">
-      <button class="acc" data-need id="musSys">Dźwięk z komputera</button>
-      <button data-need id="musMic">Mikrofon</button>
-      <button id="musStop" disabled>Stop</button>
-    </div>
-    <div style="height:10px;background:#2a313b;border-radius:5px;margin-top:12px;overflow:hidden">
-      <div id="musMeter" style="height:100%;width:0;background:var(--acc);transition:width .05s"></div>
-    </div>
-    <label>Tryb</label>
-    <select id="musMode">
-      <option value="pulse">Puls: kolor z „Kolor” mruga do basu</option>
-      <option value="beat">Bit: każdy bit zmienia kolor (z „Płynnych przejść”)</option>
-      <option value="spectrum">Widmo: bas = czerwony, środek = zielony, góra = niebieski</option>
-    </select>
-    <label>Czułość <span class="val" id="musSensV"></span></label>
-    <input type="range" id="musSens" min="0.5" max="3" step="0.1" value="1.4">
-    <label>Wygładzanie <span class="val" id="musSmoothV"></span></label>
-    <input type="range" id="musSmooth" min="0" max="0.9" step="0.05" value="0.4">
-    <label>Minimalna jasność <span class="val" id="musFloorV"></span></label>
-    <input type="range" id="musFloor" min="0" max="60" value="8">
-  </div>
-
-  <div class="card">
     <h2>Efekty</h2>
     <div class="row">
       <select id="effect" data-need>
@@ -196,30 +171,15 @@ $('connect').onclick = async () => {
 };
 $('disconnect').onclick = () => dev && dev.gatt.connected && dev.gatt.disconnect();
 
-function send(bytes, quiet) {
-  if (!ch) return busy;
+function send(bytes) {
+  if (!ch) return;
   const data = new Uint8Array(bytes);
   busy = busy.then(async () => {
     try {
       if (ch.writeValueWithoutResponse) await ch.writeValueWithoutResponse(data);
       else await ch.writeValue(data);
-      if (!quiet) log('→ ' + hex(data));
+      log('→ ' + hex(data));
     } catch (e) { log('Błąd zapisu: ' + e.message); }
-  });
-  return busy;
-}
-
-// Do animacji (przejścia, muzyka): wysyła tylko najnowszy kolor i nie tworzy kolejki,
-// więc taśma nie „spóźnia się” za muzyką.
-let liveBusy = false, livePending = null;
-function sendLive(rgb) {
-  if (!ch) return;
-  if (liveBusy) { livePending = rgb; return; }
-  liveBusy = true;
-  const [a, b, c] = correct(rgb[0], rgb[1], rgb[2]);
-  send([0x55, 0x07, 0x01, a, b, c], true).then(() => {
-    liveBusy = false;
-    if (livePending) { const p = livePending; livePending = null; sendLive(p); }
   });
 }
 
@@ -348,8 +308,8 @@ $('fadeStart').onclick = () => {
     } else {
       mix = a.map((v, k) => unlin(lin(v) + (lin(b[k]) - lin(v)) * t));
     }
-    const hx = mix.join(',');
-    if (hx !== lastSent) { lastSent = hx; sendLive(mix); }
+    const hx = '#' + mix.map(v => v.toString(16).padStart(2, '0')).join('');
+    if (hx !== lastSent) { lastSent = hx; sendColor(hx); }
   }, 60);
   log('Przejścia: start');
 };
@@ -357,112 +317,11 @@ $('fadeStop').onclick = stopFade;
 // Ręczny wybór koloru albo efektu zatrzymuje przejścia
 ['color', 'fxGo', 'testWhite', 'off'].forEach(id => $(id).addEventListener(id === 'color' ? 'input' : 'click', stopFade, true));
 
-// --- Muzyka ---
-let mus = null; // { ctx, an, stream, ticker }
-const MUS_KEYS = ['musMode','musSens','musSmooth','musFloor'];
-try { const m = JSON.parse(localStorage.getItem('hilight-mus') || '{}'); MUS_KEYS.forEach(k => { if (m[k] != null) $(k).value = m[k]; }); } catch {}
-function musUI() {
-  $('musSensV').textContent = (+$('musSens').value).toFixed(1) + '×';
-  $('musSmoothV').textContent = Math.round($('musSmooth').value * 100) + '%';
-  $('musFloorV').textContent = $('musFloor').value + '%';
-  try { const o = {}; MUS_KEYS.forEach(k => o[k] = $(k).value); localStorage.setItem('hilight-mus', JSON.stringify(o)); } catch {}
-}
-MUS_KEYS.forEach(k => $(k).addEventListener('input', musUI)); musUI();
-
-function stopMusic() {
-  if (!mus) return;
-  mus.ticker.stop();
-  mus.stream.getTracks().forEach(t => t.stop());
-  mus.ctx.close();
-  mus = null;
-  $('musStop').disabled = true; $('musMeter').style.width = '0';
-  log('Muzyka: stop');
-}
-
-async function startMusic(fromSystem) {
-  stopMusic(); stopFade();
-  let stream;
-  try {
-    if (fromSystem) {
-      stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true, systemAudio: 'include',
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-      });
-    } else {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-      });
-    }
-  } catch (e) { log('Muzyka: anulowano (' + e.message + ')'); return; }
-  if (!stream.getAudioTracks().length) {
-    stream.getTracks().forEach(t => t.stop());
-    log('Brak dźwięku: zaznacz „Udostępnij dźwięk” w okienku udostępniania');
-    alert('Nie ma dźwięku. Spróbuj jeszcze raz i zaznacz „Udostępnij dźwięk” (Share audio) na dole okienka.');
-    return;
-  }
-  // Gdy ktoś zakończy udostępnianie paskiem Chrome'a
-  stream.getTracks().forEach(t => t.addEventListener('ended', stopMusic));
-
-  const ctx = new AudioContext();
-  const srcNode = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
-  const an = ctx.createAnalyser();
-  an.fftSize = 2048; an.smoothingTimeConstant = 0.2;
-  srcNode.connect(an); // nie podłączamy do głośników, żeby nie było echa
-  const bins = new Uint8Array(an.frequencyBinCount);
-  const hzPerBin = ctx.sampleRate / an.fftSize;
-  const band = (lo, hi) => {
-    const a = Math.max(1, Math.floor(lo / hzPerBin)), b = Math.min(bins.length - 1, Math.ceil(hi / hzPerBin));
-    // Bajty z analizatora są w skali dB (-100…-30 dB) – zamieniamy na moc liniową, żeby bas „kopał”
-    let sum = 0; for (let i = a; i <= b; i++) sum += Math.pow(10, (bins[i] / 255 * 70 - 70) / 10);
-    return Math.sqrt(sum / (b - a + 1));
-  };
-
-  // Automatyczne dopasowanie do głośności: każde pasmo dzielimy przez swój wolno opadający szczyt
-  const peak = { b: 0.01, m: 0.01, t: 0.01 };
-  const norm = (k, v) => { peak[k] = Math.max(v, peak[k] * 0.997, 0.003); return Math.min(1, v / peak[k]); };
-  let sm = { b: 0, m: 0, t: 0 }, bassAvg = 0, lastBeat = 0, beatIdx = 0, flash = 0;
-
-  const tick = () => {
-    an.getByteFrequencyData(bins);
-    const sens = +$('musSens').value, k = +$('musSmooth').value, floor = $('musFloor').value / 100;
-    const raw = { b: band(25, 160), m: band(160, 2000), t: band(2000, 9000) };
-    const n = { b: norm('b', raw.b), m: norm('m', raw.m), t: norm('t', raw.t) };
-    for (const x in sm) sm[x] = sm[x] * k + Math.min(1, Math.pow(n[x], 1.6 / sens)) * (1 - k);
-
-    // Wykrywanie bitu: nagły skok basu ponad średnią
-    const now = performance.now();
-    bassAvg = bassAvg * 0.95 + raw.b * 0.05;
-    const beat = raw.b > bassAvg * (1.25 + 0.5 / sens) && raw.b > peak.b * 0.3 && now - lastBeat > 180;
-    if (beat) { lastBeat = now; beatIdx++; flash = 1; }
-    flash *= 0.86;
-    $('musMeter').style.width = Math.round(sm.b * 100) + '%';
-
-    const mode = $('musMode').value;
-    let rgb;
-    if (mode === 'spectrum') {
-      rgb = [sm.b, sm.m, sm.t].map(v => 255 * (floor + (1 - floor) * v));
-    } else {
-      const base = mode === 'beat' ? toRgb(fadeList[beatIdx % fadeList.length]) : toRgb($('color').value);
-      const lvl = floor + (1 - floor) * Math.max(sm.b, mode === 'beat' ? flash : 0);
-      rgb = base.map(v => unlin(lin(v) * lvl));
-    }
-    sendLive(rgb.map(v => Math.max(0, Math.min(255, Math.round(v)))));
-  };
-  mus = { ctx, an, stream, ticker: startTicker(tick, 33) };
-  $('musStop').disabled = false;
-  log('Muzyka: start (' + (fromSystem ? 'komputer' : 'mikrofon') + ')');
-}
-$('musSys').onclick = () => startMusic(true);
-$('musMic').onclick = () => startMusic(false);
-$('musStop').onclick = stopMusic;
-$('fadeStart').addEventListener('click', stopMusic, true);
-['color', 'fxGo', 'testWhite', 'off'].forEach(id => $(id).addEventListener(id === 'color' ? 'input' : 'click', () => { if (id !== 'color') stopMusic(); }, true));
-
 // Szybkie kolory
 ['#ffffff','#ffd9a8','#ff8a3d','#ff2a00','#ff0066','#a000ff','#0040ff','#00c8ff','#00ff6a','#ffe600'].forEach(c => {
   const b = document.createElement('button');
   b.className = 'sw'; b.style.background = c; b.title = c; b.setAttribute('data-need','');
-  b.onclick = () => { stopFade(); stopMusic(); $('color').value = c; sendColor(c); };
+  b.onclick = () => { stopFade(); $('color').value = c; sendColor(c); };
   $('swatches').appendChild(b);
 });
 setConnected(false);
