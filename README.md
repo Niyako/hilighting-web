@@ -10,6 +10,7 @@ A browser-based controller for Bluetooth LED strips sold with the **HiLighting**
 - **colour correction**: gamma, white balance and channel order (RGB/GRB/…), so colours stop looking washed out and white stops looking blue
 - **black level**: lit channels never drop below a set minimum, so dark shades don't step or flicker off
 - **smooth transitions** between your own colours, with presets (sunset, ocean, rainbow, fireplace, neon), in two modes: *blend* (colour into colour) or *through dark* (fade out, fade in the next colour)
+- **music mode**: reacts to audio from your computer (screen/tab share with audio) or the microphone, with three modes: *pulse* (brightness follows the bass), *beat* (each beat switches colour) and *spectrum* (bass/mids/highs drive red/green/blue)
 - the controller's 10 built-in effects with speed control
 - settings are remembered in the browser
 
@@ -30,6 +31,8 @@ Firefox and Safari are not supported, and no browser on iPhone supports Web Blue
 - A plain (non-addressable) RGB strip shows one colour along its whole length, so per-LED gradients aren't possible.
 - Smooth transitions are computed in the browser, so the page has to stay open. It can sit in a background tab or a minimised window (timing runs in a Web Worker to avoid background-tab throttling).
 - The interface is currently in Polish.
+
+- Music mode captures system audio on Windows and ChromeOS; on macOS and Linux Chrome can only share audio from a browser tab, so use the microphone for other apps.
 
 ## Protocol
 
